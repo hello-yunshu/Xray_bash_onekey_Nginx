@@ -2,18 +2,18 @@
 
 ## 简介
 
-本仓库为 [hello-yunshu/Xray_bash_onekey](https://github.com/hello-yunshu/Xray_bash_onekey) 自动构建可直接分发的 Nginx 二进制包。采用 mostly-static 构建方式：OpenSSL、Jemalloc、PCRE2、zlib 等依赖全部静态编入，仅 glibc 动态链接。
+本仓库为 [hello-yunshu/Xray_bash_onekey](https://github.com/hello-yunshu/Xray_bash_onekey) 自动构建可直接分发的 Nginx 二进制包。采用 mostly-static 构建方式：OpenSSL、Jemalloc、PCRE2、zlib 等依赖全部静态编入，glibc 与 libcrypt（libxcrypt/libcrypt1）动态链接。
 
 ### 为什么不全静态链接 glibc
 
-glibc 的 NSS（Name Service Switch）机制会在运行时通过 `dlopen()` 动态加载 `libnss_files.so.2` 等模块，导致静态链接 glibc 的二进制在跨版本系统上崩溃（ABI 不兼容）。仅动态链接 glibc 可以彻底避免此问题，同时保留 NSS 的完整功能（`getpwnam`、`getaddrinfo` 等）。
+glibc 的 NSS（Name Service Switch）机制会在运行时通过 `dlopen()` 动态加载 `libnss_files.so.2` 等模块，导致静态链接 glibc 的二进制在跨版本系统上崩溃（ABI 不兼容）。保留 glibc 动态链接可以彻底避免此问题，同时保留 NSS 的完整功能（`getpwnam`、`getaddrinfo` 等）；`auth_basic` 依赖的 `libcrypt` 也保持动态链接（`libcrypt.so.1`，由 libxcrypt/libcrypt1 提供）。
 
 ## 兼容性
 
 | 项目 | 说明 |
 |------|------|
 | 编译环境 | Ubuntu 22.04 (glibc 2.35) |
-| 最低要求 | glibc >= 2.35 |
+| 最低要求 | glibc >= 2.35 且 libcrypt.so.1（libxcrypt/libcrypt1） |
 | 支持系统 | Debian 12+、Ubuntu 24.04+、CentOS Stream 10+ |
 
 ## 发布产物
@@ -23,7 +23,7 @@ glibc 的 NSS（Name Service Switch）机制会在运行时通过 `dlopen()` 动
 - `xray-nginx-custom-x86.tar.gz`：x86_64 服务器使用。
 - `xray-nginx-custom-arm.tar.gz`：aarch64/arm64 服务器使用。
 - `release-manifest.json`：主项目消费的发布清单，包含架构、文件名、版本和 SHA256。
-- `SHA256SUMS` 与单独的 `.sha256` 文件：用于校验下载文件。
+- `SHA256SUMS` 与单独的 `.sha256` 文件：`SHA256SUMS` 覆盖两个架构 tar.gz 和 `release-manifest.json`，单独的 `.sha256` 覆盖各自 tar.gz；`build-report-*`、`build-metadata-*` 不在 `SHA256SUMS` 内。
 - `build-report-*.txt`：记录 `file`、`ldd`、`objdump`、`nginx -V` 的链接验证结果。
 - `build-metadata-*.json`：包含架构、版本、glibc 版本、链接模式等构建元数据。
 

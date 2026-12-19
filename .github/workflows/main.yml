@@ -706,13 +706,13 @@ jobs:
     - name: Generate release manifest
       run: |
         generated_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
-        workflow_run="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+        release_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"
         jq -s \
           --arg schema_version "1" \
           --arg tag "$TAG_NAME" \
           --arg generated_at "$generated_at" \
           --arg repository "$GITHUB_REPOSITORY" \
-          --arg workflow_run "$workflow_run" \
+          --arg release "$release_url" \
           --arg nginx_build_version "$NGINX_BUILD_VERSION" \
           --arg nginx_version "$NGINX_VERSION" \
           --arg openssl_version "$OPENSSL_VERSION" \
@@ -725,7 +725,7 @@ jobs:
             generated_at: $generated_at,
             source: {
               repository: $repository,
-              workflow_run: $workflow_run
+              release: $release
             },
             versions: {
               nginx_build: $nginx_build_version,
@@ -759,7 +759,7 @@ jobs:
       with:
         artifacts: "artifacts/xray-nginx-custom-*.tar.gz,artifacts/xray-nginx-custom-*.tar.gz.sha256,artifacts/build-metadata-*.json,artifacts/build-report-*.txt,artifacts/release-manifest.json,artifacts/SHA256SUMS"
         tag: "${{ env.TAG_NAME }}"
-        body: "Nginx ${{ env.NGINX_VERSION }} mostly-static build for Xray_bash_onekey.\n\nOpenSSL/PCRE2/zlib/jemalloc are statically linked. Only glibc is dynamically linked.\n\nBuilt on: Ubuntu 22.04 (glibc 2.35)\nCompatibility: Requires glibc >= 2.35 (Debian 12+, Ubuntu 24.04+, CentOS Stream 10+)\n\nOpenSSL Version: ${{ env.OPENSSL_VERSION }}\nJemalloc Version: ${{ env.JEMALLOC_VERSION }}\nPCRE2 Version: ${{ env.PCRE_VERSION }}\nzlib Version: ${{ env.ZLIB_VERSION }}\n\nThe release includes release-manifest.json, per-asset SHA256 files, SHA256SUMS, and build verification reports."
+        body: "Nginx ${{ env.NGINX_VERSION }} mostly-static build for Xray_bash_onekey.\n\nOpenSSL/PCRE2/zlib/jemalloc are statically linked. glibc and libcrypt (libxcrypt/libcrypt1) are dynamically linked.\n\nBuilt on: Ubuntu 22.04 (glibc 2.35)\nCompatibility: Requires glibc >= 2.35 and libcrypt.so.1 (libxcrypt/libcrypt1; Debian 12+, Ubuntu 24.04+, CentOS Stream 10+)\n\nOpenSSL Version: ${{ env.OPENSSL_VERSION }}\nJemalloc Version: ${{ env.JEMALLOC_VERSION }}\nPCRE2 Version: ${{ env.PCRE_VERSION }}\nzlib Version: ${{ env.ZLIB_VERSION }}\n\nVerify: download SHA256SUMS and run `sha256sum -c SHA256SUMS` (requires both tarballs and release-manifest.json). SHA256SUMS covers the two tarballs and release-manifest.json; build reports and build metadata are not listed. Install steps are in README.\n\nBuild source: ${{ github.repository }} @ ${{ github.sha }}. Actions run URLs are not used as permanent evidence because workflow runs may be cleaned up; use release-manifest.json and build-report-*.txt."
         draft: false
         prerelease: false
         allowUpdates: true
