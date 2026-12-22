@@ -681,6 +681,9 @@ jobs:
     outputs:
       release_created: ${{ steps.check_tag.outputs.tag_exists != 'true' }}
     steps:
+    - name: Checkout repository
+      uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # main @ 2026-11-05
+
     - name: Set environment variables
       run: |
         {

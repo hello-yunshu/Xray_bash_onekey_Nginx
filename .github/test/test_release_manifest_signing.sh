@@ -31,5 +31,6 @@ for needle in ('name: Sign release manifest (fail closed)', 'secrets.IDLELEO_REL
 assert s.index('name: Sign release manifest (fail closed)') < s.index('sha256sum xray-nginx-custom-*.tar.gz release-manifest.json > SHA256SUMS')
 assert s.index('sha256sum xray-nginx-custom-*.tar.gz release-manifest.json > SHA256SUMS') < s.index('name: Upload release assets')
 assert 'refusing to publish an unsigned manifest' in s
+assert s.index('name: Checkout repository') < s.index('name: Sign release manifest (fail closed)')
 PY
 echo "PASS: release manifest signing contract"
