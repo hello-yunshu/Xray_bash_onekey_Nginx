@@ -259,8 +259,9 @@ jobs:
     - name: Download zlib
       if: steps.cache-zlib.outputs.cache-hit != 'true'
       run: |
-        wget -nc https://zlib.net/zlib-${{ env.ZLIB_VERSION }}.tar.gz
-        tar -xf zlib-${{ env.ZLIB_VERSION }}.tar.gz
+        set -euo pipefail
+        wget -nc "https://github.com/madler/zlib/releases/download/v${{ env.ZLIB_VERSION }}/zlib-${{ env.ZLIB_VERSION }}.tar.gz"
+        tar -xf "zlib-${{ env.ZLIB_VERSION }}.tar.gz"
 
     - name: Build and install zlib
       run: |
