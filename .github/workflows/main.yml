@@ -738,11 +738,6 @@ jobs:
             assets: sort_by(.arch)
           }' artifacts/build-metadata-*.json > artifacts/release-manifest.json
 
-        (
-          cd artifacts
-          sha256sum xray-nginx-custom-*.tar.gz release-manifest.json > SHA256SUMS
-        )
-
     - name: Check if tag already exists
       id: check_tag
       run: |
@@ -753,13 +748,57 @@ jobs:
           echo "tag_exists=false" >> "$GITHUB_OUTPUT"
         fi
 
+    - name: Sign release manifest (fail closed)
+      if: steps.check_tag.outputs.tag_exists != 'true'
+      env:
+        RELEASE_KEY: ${{ secrets.IDLELEO_RELEASE_ED25519_KEY }}
+      run: |
+        set -euo pipefail
+        if [ -z "${RELEASE_KEY}" ]; then
+          echo "IDLELEO_RELEASE_ED25519_KEY is not configured; refusing to publish an unsigned manifest." >&2
+          exit 1
+        fi
+        umask 077
+        key="$RUNNER_TEMP/idleleo-release-ed25519.pem"
+        if printf '%s' "${RELEASE_KEY}" | grep -q 'PRIVATE KEY'; then
+          printf '%s\n' "${RELEASE_KEY}" >"$key"
+        else
+          printf '%s' "${RELEASE_KEY}" | base64 -d >"$key" 2>/dev/null || {
+            echo "IDLELEO_RELEASE_ED25519_KEY is neither a PEM key nor base64-encoded PEM." >&2
+            exit 1
+          }
+        fi
+        chmod 600 "$key"
+        openssl pkey -in "$key" -noout -text 2>/dev/null | grep -q 'ED25519' || {
+          echo "IDLELEO_RELEASE_ED25519_KEY is not an Ed25519 private key." >&2
+          rm -f "$key"
+          exit 1
+        }
+        bash .github/scripts/sign_json_ed25519.sh artifacts/release-manifest.json "$key" signature >"$RUNNER_TEMP/release-manifest.signed.json"
+        rm -f "$key"
+        mv "$RUNNER_TEMP/release-manifest.signed.json" artifacts/release-manifest.json
+        # Fail closed if the configured key does not pair with the Go verifier trust anchor.
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        sig=$(jq -r '.signature // empty' artifacts/release-manifest.json)
+        [[ "$sig" == ed25519:* ]] || { echo "manifest signature missing" >&2; exit 1; }
+        printf '%s' "$(jq -cS 'del(.signature)' artifacts/release-manifest.json)" >"$work/message"
+        printf '%s' "${sig#ed25519:}" | openssl enc -base64 -d -A -out "$work/signal.tmp"
+        mv "$work/signal.tmp" "$work/signature"
+        openssl pkeyutl -verify -pubin -inkey .github/scripts/release-ed25519.pub.pem -rawin \
+          -in "$work/message" -sigfile "$work/signature" >/dev/null
+        (
+          cd artifacts
+          sha256sum xray-nginx-custom-*.tar.gz release-manifest.json > SHA256SUMS
+        )
+
     - name: Upload release assets
       if: steps.check_tag.outputs.tag_exists != 'true'
       uses: ncipollo/release-action@440c8c1cb0ed28b9f43e4d1d670870f059653174 # v1.16.0
       with:
         artifacts: "artifacts/xray-nginx-custom-*.tar.gz,artifacts/xray-nginx-custom-*.tar.gz.sha256,artifacts/build-metadata-*.json,artifacts/build-report-*.txt,artifacts/release-manifest.json,artifacts/SHA256SUMS"
         tag: "${{ env.TAG_NAME }}"
-        body: "Nginx ${{ env.NGINX_VERSION }} mostly-static build for Xray_bash_onekey.\n\nOpenSSL/PCRE2/zlib/jemalloc are statically linked. glibc and libcrypt (libxcrypt/libcrypt1) are dynamically linked.\n\nBuilt on: Ubuntu 22.04 (glibc 2.35)\nCompatibility: Requires glibc >= 2.35 and libcrypt.so.1 (libxcrypt/libcrypt1; Debian 12+, Ubuntu 24.04+, CentOS Stream 10+)\n\nOpenSSL Version: ${{ env.OPENSSL_VERSION }}\nJemalloc Version: ${{ env.JEMALLOC_VERSION }}\nPCRE2 Version: ${{ env.PCRE_VERSION }}\nzlib Version: ${{ env.ZLIB_VERSION }}\n\nVerify: download SHA256SUMS and run `sha256sum -c SHA256SUMS` (requires both tarballs and release-manifest.json). SHA256SUMS covers the two tarballs and release-manifest.json; build reports and build metadata are not listed. Install steps are in README.\n\nBuild source: ${{ github.repository }} @ ${{ github.sha }}. Actions run URLs are not used as permanent evidence because workflow runs may be cleaned up; use release-manifest.json and build-report-*.txt."
+        body: "Nginx ${{ env.NGINX_VERSION }} mostly-static build for Xray_bash_onekey.\n\nOpenSSL/PCRE2/zlib/jemalloc are statically linked. glibc and libcrypt (libxcrypt/libcrypt1) are dynamically linked.\n\nBuilt on: Ubuntu 22.04 (glibc 2.35)\nCompatibility: Requires glibc >= 2.35 and libcrypt.so.1 (libxcrypt/libcrypt1; Debian 12+, Ubuntu 24.04+, CentOS Stream 10+)\n\nOpenSSL Version: ${{ env.OPENSSL_VERSION }}\nJemalloc Version: ${{ env.JEMALLOC_VERSION }}\nPCRE2 Version: ${{ env.PCRE_VERSION }}\nzlib Version: ${{ env.ZLIB_VERSION }}\n\nrelease-manifest.json is Ed25519-signed and verified by the installer before use. Verify: download SHA256SUMS and run `sha256sum -c SHA256SUMS` (requires both tarballs and release-manifest.json). SHA256SUMS covers the two tarballs and release-manifest.json; build reports and build metadata are not listed. Install steps are in README.\n\nBuild source: ${{ github.repository }} @ ${{ github.sha }}. Actions run URLs are not used as permanent evidence because workflow runs may be cleaned up; use release-manifest.json and build-report-*.txt."
         draft: false
         prerelease: false
         allowUpdates: true
